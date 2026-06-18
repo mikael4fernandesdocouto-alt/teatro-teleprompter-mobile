@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#070707">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Teatro Teleprompter</title>
+  <link rel="manifest" href="manifest.json">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    :root{--neon-blue:#00f0ff;--neon-pink:#ff00aa;--neon-green:#00ff88;--neon-yellow:#ffaa00;--neon-red:#ff4444;--bg-dark:#070707;--bg-card:#0d0d15;--bg-sidebar:#050508;--text-primary:#fff;--text-secondary:rgba(255,255,255,.6);--text-muted:rgba(255,255,255,.3);--border:rgba(255,255,255,.1)}
+    body{font-family:'Inter',sans-serif;background:var(--bg-dark);color:var(--text-primary);overflow:hidden;height:100dvh}
+    .loading-screen{position:fixed;inset:0;background:var(--bg-dark);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:200;transition:opacity .5s}
+    .loading-screen.hidden{opacity:0;pointer-events:none}
+    .loading-screen .spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--neon-blue);border-radius:50%;animation:spin 1s linear infinite}
+    .loading-screen p{margin-top:16px;font-size:13px;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .app{display:flex;flex-direction:column;height:100dvh}
+    .header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(0,0,0,.3);flex-shrink:0}
+    .header h1{font-size:16px;font-weight:700;background:linear-gradient(135deg,var(--neon-blue),var(--neon-pink));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    .header .recognition-mode{font-size:10px;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
+    .header-actions{display:flex;gap:8px}
+    .main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+    .lines-section{flex:1;display:flex;flex-direction:column;overflow:hidden}
+    .lines-header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border)}
+    .lines-header h2{font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
+    .lines-list{flex:1;overflow-y:auto;padding:8px}
+    .line-card{padding:12px 14px;border-radius:12px;border:1px solid var(--border);margin-bottom:6px;cursor:pointer;background:transparent}
+    .line-card:active{transform:scale(.98)}
+    .line-card.active{border-color:var(--neon-blue);background:rgba(0,240,255,.06)}
+    .line-card .line-effect{font-size:12px;font-weight:600;color:var(--neon-pink);margin-bottom:2px}
+    .line-card .line-text{font-size:11px;color:var(--text-secondary);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .add-line-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px;border-radius:12px;border:1px dashed var(--border);background:transparent;color:var(--text-muted);font-size:12px;font-weight:500;cursor:pointer;margin-top:6px}
+    .editor-section{display:none;flex-direction:column;height:100%}
+    .editor-section.visible{display:flex}
+    .editor-header{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)}
+    .editor-header .back-btn{background:none;border:none;color:var(--text-secondary);font-size:18px;cursor:pointer;padding:4px}
+    .editor-content{flex:1;overflow-y:auto;padding:16px}
+    .editor-content label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted);margin-bottom:6px;font-family:'JetBrains Mono',monospace}
+    .editor-content input[type=text],.editor-content textarea{width:100%;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.4);color:var(--text-primary);font-size:13px;font-family:inherit;outline:none;resize:vertical}
+    .editor-content input:focus,.editor-content textarea:focus{border-color:var(--neon-blue)}
+    .editor-content textarea{min-height:80px;line-height:1.5}
+    .editor-field{margin-bottom:16px}
+    .bottom-bar{flex-shrink:0;padding:12px 16px 20px;border-top:1px solid var(--border);background:var(--bg-sidebar)}
+    .mic-control{display:flex;flex-direction:column;align-items:center;gap:8px}
+    .mic-btn{width:64px;height:64px;border-radius:50%;border:2px solid var(--border);background:transparent;color:var(--text-muted);font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .mic-btn:active{transform:scale(.95)}
+    .mic-btn.active{border-color:var(--neon-pink);color:var(--neon-pink);background:rgba(255,0,170,.1);animation:mic-pulse 1.5s ease-in-out infinite}
+    .mic-btn.loading{border-color:var(--neon-yellow);color:var(--neon-yellow);animation:mic-pulse .8s ease-in-out infinite}
+    .mic-btn.error{border-color:var(--neon-red);color:var(--neon-red)}
+    @keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,0,170,.4)}50%{box-shadow:0 0 0 12px rgba(255,0,170,0)}}
+    .mic-status-text{font-size:10px;text-align:center;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
+    .live-transcript{margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(0,240,255,.12);background:rgba(0,0,0,.35);min-height:40px;max-height:100px;overflow-y:auto}
+    .live-transcript .transcript-label{font-size:8px;text-transform:uppercase;letter-spacing:2px;color:rgba(0,240,255,.35);font-family:'JetBrains Mono',monospace;margin-bottom:4px}
+    .live-transcript .transcript-text{font-size:12px;line-height:1.4;word-wrap:break-word}
+    .live-transcript .transcript-text .interim{color:var(--text-muted);font-style:italic}
+    .live-transcript .transcript-text .final{color:var(--neon-green)}
+    .live-transcript .transcript-placeholder{font-size:11px;color:var(--text-muted);font-style:italic}
+    .status-bar{padding:6px 16px;background:rgba(0,0,0,.2);border-top:1px solid var(--border);font-size:10px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;text-align:center}
+    .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+    .btn:active{transform:scale(.95)}
+    .btn-primary{background:linear-gradient(135deg,var(--neon-blue),#00a0ff);border:none;color:#000}
+    .btn-danger{border-color:rgba(255,80,80,.3);color:#ff5050}
+    .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+    .modal-overlay.show{display:flex}
+    .modal{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:400px;width:100%}
+    .modal h3{font-size:16px;margin-bottom:12px}
+    .modal p{font-size:13px;color:var(--text-secondary);margin-bottom:16px}
+    .modal .modal-actions{display:flex;gap:8px;justify-content:flex-end}
+    .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:12px;color:var(--text-primary);z-index:150;opacity:0;transition:opacity .3s;pointer-events:none}
+    .toast.show{opacity:1}
+    .toast.error{border-color:var(--neon-red)}
+    .toast.success{border-color:var(--neon-green)}
+  </style>
+</head>
+<body>
+  <div class="loading-screen" id="loadingScreen"><div class="spinner"></div><p>Carregando...</p></div>
+  <div class="toast" id="toast"></div>
+  <div class="modal-overlay" id="modalOverlay"><div class="modal"><h3 id="modalTitle"></h3><p id="modalText"></p><div class="modal-actions" id="modalActions"></div></div></div>
+
+  <div class="app" id="app">
+    <div class="header">
+      <h1>🎭 Teatro</h1>
+      <div class="recognition-mode" id="recognitionMode">⏳ Carregando...</div>
+      <div class="header-actions">
+        <button class="btn" onclick="exportScripts()">📤</button>
+        <button class="btn" onclick="importScripts()">📥</button>
+      </div>
+    </div>
+    <div class="main">
+      <div class="lines-section" id="linesView">
+        <div class="lines-header"><h2 id="totalLines">0 falas</h2><button class="btn btn-primary" onclick="addLine()">+ Nova</button></div>
+        <div class="lines-list" id="linesList"></div>
+      </div>
+      <div class="editor-section" id="editorView">
+        <div class="editor-header"><button class="back-btn" onclick="closeEditor()">←</button><h2 style="font-size:13px;color:var(--text-secondary)">Editar Fala</h2></div>
+        <div class="editor-content">
+          <div class="editor-field"><label>Efeito</label><input type="text" id="editEffect" placeholder="Ex: Risada, Aplausos..."></div>
+          <div class="editor-field"><label>Texto da Fala</label><textarea id="editText" placeholder="Digite o texto que o ator deve falar..."></textarea></div>
+          <div class="editor-field"><label>Ações</label><div style="display:flex;gap:8px"><button class="btn btn-primary" onclick="testEffect()">▶ Testar</button><button class="btn btn-danger" onclick="deleteSelectedLine()">🗑 Apagar</button></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <div class="mic-control">
+        <div class="live-transcript">
+          <div class="transcript-label">💬 Transcrição ao vivo</div>
+          <div class="transcript-text" id="transcriptText"><span class="transcript-placeholder">Ligue o microfone...</span></div>
+        </div>
+        <button class="mic-btn" id="micBtn" onclick="toggleMic()">🎤</button>
+        <div class="mic-status-text" id="micStatus">Toque para falar</div>
+      </div>
+    </div>
+    <div class="status-bar" id="statusBar">Pronto</div>
+  </div>
+
+  <script>
+    let scripts=[],selectedId='',threshold=60,isListening=false,isStopping=false,recognition=null,transcriptHistory='',lastTranscript='',debounceTimer=null,hadNetworkError=false,lastSpeechError='',retryCount=0,cooldowns={};
+    function makeId(){return Date.now().toString(36)+Math.random().toString(36).substr(2,5)}
+    function showToast(msg,type){const t=document.getElementById('toast');t.textContent=msg;t.className='toast show '+(type||'');setTimeout(()=>t.classList.remove('show'),3000)}
+    function showModal(title,text,actions){document.getElementById('modalTitle').textContent=title;document.getElementById('modalText').textContent=text;const c=document.getElementById('modalActions');c.innerHTML='';actions.forEach(a=>{const b=document.createElement('button');b.className='btn '+(a.class||'');b.textContent=a.text;b.onclick=a.action;c.appendChild(b)});document.getElementById('modalOverlay').classList.add('show')}
+    function hideModal(){document.getElementById('modalOverlay').classList.remove('show')}
+    function setStatus(msg){document.getElementById('statusBar').textContent=msg}
+    function updateMicUI(state){const b=document.getElementById('micBtn');b.className='mic-btn '+state;if(state==='listening')document.getElementById('micStatus').textContent='🟢 Ouvindo...';else if(state==='loading')document.getElementById('micStatus').textContent='🟡 Carregando...';else if(state==='error')document.getElementById('micStatus').textContent='❌ Erro';else document.getElementById('micStatus').textContent='Toque para falar'}
+    function updateTranscript(final,interim){document.getElementById('transcriptText').innerHTML='<span class="final">'+(final||'')+'</span><span class="interim">'+(interim||'')+'</span>'}
+
+    // Similarity
+    function similarity(a,b){if(!a||!b)return 0;a=a.toLowerCase().trim();b=b.toLowerCase().trim();if(a===b)return 100;const kw=a.split(/\s+/),kb=b.split(/\s+/),common=kw.filter(w=>w.length>2&&kb.includes(w));const kwScore=common.length/Math.max(kw.length,1)*50;const all=new Set([...kw,...kb]);const jaccard=common.length/all.size*25;let dist=0;const ml=Math.max(a.length,b.length);if(ml>0){let matches=0;const sa=a.split('').sort(),sb=b.split('').sort();let i=0,j=0;while(i<sa.length&&j<sb.length){if(sa[i]===sb[j]){matches++;i++;j++}else if(sa[i]<sb[j])i++;else j++}dist=matches/ml*25}return Math.round(kwScore+jaccard+dist)}
+
+    // Check internet
+    async function checkInternet(){try{const c=new AbortController();setTimeout(()=>c.abort(),3000);await fetch('http://www.google.com/generate_204',{method:'HEAD',mode:'no-cors',signal:c.signal});return true}catch(e){return false}}
+
+    // Init
+    async function init(){
+      try{const s=JSON.parse(localStorage.getItem('teatro-scripts')||'[]');if(s.length)scripts=s;threshold=parseInt(localStorage.getItem('teatro-threshold')||'60')}catch(e){}
+      if(!scripts.length)scripts=[{id:makeId(),text:'E ande logo antes que mudem de ideia!',effectName:'Risada',audioPath:'',createdAt:Date.now()}];
+      selectedId=scripts[0]?.id||'';
+      document.getElementById('totalLines').textContent=scripts.length+' fala'+(scripts.length!==1?'s':'')+' cadastrada'+(scripts.length!==1?'s':'');
+      renderLinesList();
+      const hasNet=await checkInternet();
+      if(hasNet){document.getElementById('recognitionMode').textContent='🌐 Online (Web Speech)';setStatus('✅ Pronto! Toque no microfone.')}else{document.getElementById('recognitionMode').textContent='❌ Sem conexão';setStatus('⚠️ Sem internet. Conecte-se para usar o microfone.')}
+      setTimeout(()=>document.getElementById('loadingScreen').classList.add('hidden'),300);
+    }
+
+    // Render lines
+    function renderLinesList(){const c=document.getElementById('linesList');c.innerHTML='';scripts.forEach(l=>{const d=document.createElement('div');d.className='line-card'+(l.id===selectedId?' active':'')+(l.audioPath?'':' no-audio');d.innerHTML='<div class="line-effect">'+(l.effectName||'Sem efeito')+'</div><div class="line-text">'+(l.text||'Sem texto')+'</div>'+(l.audioPath?'<div class="line-audio-badge">🔊 Áudio</div>':'<div class="line-audio-badge">🔇 Sem áudio</div>');d.onclick=()=>selectLine(l.id);c.appendChild(d)});const b=document.createElement('button');b.className='add-line-btn';b.textContent='+ Nova fala';b.onclick=addLine;c.appendChild(b)}
+
+    function selectLine(id){selectedId=id;renderLinesList();document.getElementById('linesView').style.display='none';document.getElementById('editorView').classList.add('visible');const l=scripts.find(s=>s.id===id);if(l){document.getElementById('editEffect').value=l.effectName||'';document.getElementById('editText').value=l.text||''}}
+    function closeEditor(){document.getElementById('editorView').classList.remove('visible');document.getElementById('linesView').style.display='';saveScripts()}
+    function addLine(){const l={id:makeId(),text:'',effectName:'',audioPath:'',createdAt:Date.now()};scripts.push(l);selectedId=l.id;renderLinesList();selectLine(l.id)}
+    function deleteSelectedLine(){if(!selectedId)return;showModal('Apagar fala','Tem certeza?',[{text:'Cancelar',action:hideModal},{text:'Apagar',class:'btn-danger',action:()=>{scripts=scripts.filter(s=>s.id!==selectedId);selectedId=scripts[0]?.id||'';saveScripts();hideModal();closeEditor();renderLinesList()}}])}
+    function testEffect(){showToast('▶ Testando efeito...','success')}
+    function saveScripts(){localStorage.setItem('teatro-scripts',JSON.stringify(scripts));const l=scripts.find(s=>s.id===selectedId);if(l){l.effectName=document.getElementById('editEffect').value;l.text=document.getElementById('editText').value}}
+    function exportScripts(){const d=document.createElement('a');d.href=URL.createObjectURL(new Blob([JSON.stringify(scripts,null,2)],{type:'application/json'}));d.download='teatro-scripts-'+Date.now()+'.json';d.click();showToast('✅ Exportado!','success')}
+    function importScripts(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(Array.isArray(d)){scripts=d;saveScripts();renderLinesList();showToast('✅ Importado!','success')}}catch(err){showToast('❌ Erro ao importar','error')}};r.readAsText(f)};i.click()}
+
+    // Check transcript
+    function checkTranscript(spoken){if(!spoken||spoken===lastTranscript)return;lastTranscript=spoken;const candidates=scripts.filter(s=>s.text.trim()).map(s=>({line:s,score:similarity(spoken,s.text)})).sort((a,b)=>b.score-a.score);const best=candidates[0];if(!best||best.score<threshold)return;const lastPlayed=cooldowns[best.line.id]||0;if(Date.now()-lastPlayed<3500)return;cooldowns[best.line.id]=Date.now();showToast('🎭 '+best.line.effectName+' ('+best.score+'%)','success');document.querySelectorAll('.line-card').forEach(c=>c.style.borderColor='');const activeCard=document.querySelector('.line-card.active');if(activeCard)activeCard.style.borderColor='var(--neon-green)'}
+
+    // Web Speech
+    function toggleMic(){if(isListening)stopMic();else startMic()}
+    function startMic(){isStopping=false;hadNetworkError=false;lastSpeechError='';retryCount=0;startWebSpeechMic()}
+    function stopMic(){isStopping=true;isListening=false;hadNetworkError=false;if(debounceTimer){clearTimeout(debounceTimer);debounceTimer=null}if(recognition){try{recognition.abort()}catch(e){}recognition=null}updateMicUI('stopped');setStatus('Microfone desligado.');document.getElementById('transcriptText').innerHTML='<span class="transcript-placeholder">Ligue o microfone...</span>'}
+
+    function startWebSpeechMic(){
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SR){showToast('Sem suporte a reconhecimento de voz.','error');return}
+      if(recognition){try{recognition.onresult=null;recognition.onend=null;recognition.onerror=null;recognition.onstart=null;recognition.abort()}catch(e){}recognition=null}
+      transcriptHistory='';retryCount=0;isStopping=false;hadNetworkError=false;lastSpeechError='';
+      function createRec(){
+        const rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='pt-BR';rec.maxAlternatives=1;
+        rec.onstart=()=>{isListening=true;retryCount=0;hadNetworkError=false;lastSpeechError='';updateMicUI('listening');setStatus('🟢 Microfone ligado. Fale uma frase.')};
+        rec.onresult=e=>{if(isStopping)return;let interim='',newFinal='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)newFinal+=t+' ';else interim+=t}const display=(transcriptHistory+newFinal).trim();updateTranscript(display,interim);if(newFinal.trim()){transcriptHistory+=newFinal;const full=transcriptHistory.trim();checkTranscript(full);if(debounceTimer)clearTimeout(debounceTimer);debounceTimer=setTimeout(()=>{if(!isStopping&&isListening)checkTranscript(transcriptHistory.trim())},600)}};
+        rec.onerror=e=>{if(isStopping)return;lastSpeechError=e.error;if(e.error==='aborted'||e.error==='no-speech')return;if(e.error==='not-allowed'){stopMic();setStatus('❌ Permissão de microfone negada.');showToast('Permissão de microfone negada!','error');return}if(e.error==='network'||e.error==='service-not-allowed'){hadNetworkError=true;isListening=false;isStopping=true;updateMicUI('error');setStatus('❌ Sem conexão. Toque no mic para tentar de novo.');showToast('Sem conexão com servidor de voz.','error');try{rec.abort()}catch(e2){}return}console.warn('Web Speech error:',e.error)};
+        rec.onend=()=>{if(isStopping||hadNetworkError||lastSpeechError==='network'){isListening=false;updateMicUI('stopped');return}if(!isListening){updateMicUI('stopped');return}retryCount++;if(retryCount>=1){isListening=false;updateMicUI('error');setStatus('❌ Conexão instável. Toque no mic para tentar de novo.');showToast('Conexão perdida. Tente novamente.','error');return}updateMicUI('loading');setStatus('🟡 Reconectando...');setTimeout(()=>{if(isStopping||!isListening||hadNetworkError)return;try{recognition=createRec();recognition.start()}catch(err){isListening=false;updateMicUI('error')}},5000)};
+        return rec
+      }
+      try{recognition=createRec();recognition.start()}catch(err){console.error('Erro ao iniciar:',err);isListening=false;updateMicUI('error');setStatus('❌ Erro ao iniciar microfone.')}
+    }
+
+    init();
+  </script>
+</body>
+</html>
